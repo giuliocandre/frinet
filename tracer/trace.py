@@ -3,21 +3,47 @@
 import argparse
 import logging
 import os
+import pathlib
+import re
 import sys
+import time
 import frida
 
 wd = os.path.dirname(os.path.abspath(__file__))
 MODULE_JS_PATH = os.path.join(wd,'trace.js')
+MODULE_C_ARM64_PATH = os.path.join(wd, 'trace_arm64.c')
+TRACES_DIR = os.path.join(wd, "traces")
+
+pathlib.Path(TRACES_DIR).mkdir(exist_ok=True)
 
 def file_read(path: str) -> str:
     root_dir = os.path.dirname(os.path.realpath(__file__))
     with open(os.path.join(root_dir, path), 'r') as fd:
         return fd.read()
 
+
+last_modules = None
+last_trace = None
+def file_append(path: str, data: str, is_modules: bool):
+    global last_modules, last_trace
+    root_dir = os.path.dirname(os.path.realpath(__file__))
+    filepath = os.path.join(root_dir, path)
+    if not os.path.isfile(filepath):
+        logging.info("Creating file "+filepath)
+
+    if is_modules:
+        last_modules = filepath
+    else:
+        last_trace = filepath
+
+    with open(filepath, 'a') as fd:
+        return fd.write(data)
+
 def do_attach(args):
     do_trace(args)
 
 def do_trace(args):
+    global slide
     devmgr = frida.get_device_manager()
 
     if args.usb:
@@ -39,20 +65,68 @@ def do_trace(args):
         logging.info(f'Attaching to PID {process}...')
         sess = dev.attach(process)
 
+        epoch = str(int(time.time()))
+        slide = None
+        seen_tids = set()
+        midline_break = {}
         logging.info('Loading JS module...')
         script = sess.create_script(file_read(MODULE_JS_PATH))
         def on_message(msg, data):
+            global slide
             logging.debug(f'message: {msg}')
 
             if msg['type'] == 'error':
                 # TODO: handle errors
                 raise Exception(f'Script error: `{msg["description"]}`')
             elif msg['type'] == 'send':
-                logging.info(f'agent message: {msg["payload"]}')
+                payload = msg['payload']
+
+                if isinstance(payload, str):
+                    logging.info("JS | "+payload)
+                    return
+
+                if payload['id'] == 'slide':
+                    slide = int(payload['slide'], 0)
+                    logging.info(f'Received ASLR slide: 0x{slide:x}.')
+                    return
+                elif payload['id'] == 'trace':
+                    tid = payload['tid']
+                    data = payload['data']
+                    if not data:
+                        return
+                    if tid in midline_break and midline_break[tid]:
+                        newline_idx = data.find("\n")
+                        data = data[:newline_idx] + re.sub("^,", "", data[newline_idx:], flags=re.M)
+                    else:
+                        data = re.sub("^,", "", data, flags=re.M)
+                    path = f'{TRACES_DIR}/' + re.sub("[^a-zA-Z_0-9.]", "", f'{process}_{epoch}_{tid}.tenet')
+                    if tid not in seen_tids:
+                        logging.info(f'Received trace data for new thread {tid}.')
+                        if slide is None:
+                            logging.warning('ASLR slide is not known.')
+                        else:
+                            data = f'slide=0x{slide:x}\n' + data
+                        seen_tids.add(tid)
+                    midline_break[tid] = data[-1] != "\n"
+                    logging.info(f'Writing trace data of {len(data)} bytes...')
+                    file_append(path, data, False)
+                    return
+                elif payload['id'] == 'module':
+                    path = f'{TRACES_DIR}/' + re.sub("[^a-zA-Z_0-9.]", "", f'{process}_{epoch}.modules')
+                    data = payload["name"] + " " + payload['start'] + " " + payload['end'] + "\n"
+                    file_append(path, data, True)
+                    return
+
+                logging.info(f'agent message: {payload}')
 
 
         script.on('message', on_message)
         script.load()
+
+        script.exports_sync.send_src({
+            'src': file_read(MODULE_C_ARM64_PATH),
+            'is_c': True,
+        })
 
         arch = script.exports_sync.arch()
         if arch != 'arm64' and arch != "arm" and arch != "x64" and arch != "ia32":
