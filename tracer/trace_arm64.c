@@ -289,6 +289,134 @@ mem_size(const cs_insn *insn, cs_arm64_op *op)
         }
 }
 
+static gboolean
+mnemonic_has_prefix(const gchar *mnemonic, const gchar *prefix)
+{
+        return strncmp(mnemonic, prefix, strlen(prefix)) == 0;
+}
+
+static gboolean
+is_atomic_rmw_mnemonic(const gchar *mnemonic)
+{
+        const gchar *prefixes[] = {
+                "ldadd", "ldclr", "ldeor", "ldset",
+                "ldsmax", "ldsmin", "ldumax", "ldumin",
+                "stadd", "stclr", "steor", "stset",
+                "stsmax", "stsmin", "stumax", "stumin",
+                "swp", "cas",
+        };
+        gsize i;
+
+        for (i = 0; i < G_N_ELEMENTS(prefixes); ++i) {
+                if (mnemonic_has_prefix(mnemonic, prefixes[i]))
+                        return TRUE;
+        }
+
+        return FALSE;
+}
+
+static arm64_reg
+reg_from_num(guint reg_num)
+{
+        switch (reg_num) {
+        case 0 ... 28:
+                return ARM64_REG_X0 + reg_num;
+        case 29:
+                return ARM64_REG_FP;
+        case 30:
+                return ARM64_REG_LR;
+        default:
+                return ARM64_REG_INVALID;
+        }
+}
+
+static arm64_reg
+parse_base_register(const gchar *reg_start, const gchar *reg_end)
+{
+        guint reg_num = 0;
+        const gchar *p;
+
+        while (reg_start < reg_end && g_ascii_isspace(*reg_start))
+                ++reg_start;
+        while (reg_end > reg_start && g_ascii_isspace(*(reg_end - 1)))
+                --reg_end;
+
+        if (reg_end - reg_start == 2 && strncmp(reg_start, "sp", 2) == 0)
+                return ARM64_REG_SP;
+        if (reg_end - reg_start == 2 && strncmp(reg_start, "fp", 2) == 0)
+                return ARM64_REG_FP;
+
+        if (reg_end - reg_start < 2)
+                return ARM64_REG_INVALID;
+        if (*reg_start != 'x' && *reg_start != 'w')
+                return ARM64_REG_INVALID;
+
+        for (p = reg_start + 1; p < reg_end; ++p) {
+                if (!g_ascii_isdigit(*p))
+                        return ARM64_REG_INVALID;
+                reg_num = reg_num * 10 + (*p - '0');
+        }
+
+        return reg_from_num(reg_num);
+}
+
+static gsize
+atomic_mem_size(const cs_insn *insn)
+{
+        const gchar *p = insn->op_str;
+
+        if (strstr(insn->mnemonic, "b") != NULL)
+                return 1;
+        if (strstr(insn->mnemonic, "h") != NULL)
+                return 2;
+
+        while (*p && g_ascii_isspace(*p))
+                ++p;
+
+        if (*p == 'w')
+                return 4;
+
+        return 8;
+}
+
+static gboolean
+add_atomic_mem_fallback(const cs_insn *insn, struct ctx_insn *ctx_insn)
+{
+        const gchar *open_bracket;
+        const gchar *close_bracket;
+        const gchar *base_end;
+        arm64_reg base;
+        struct ctx_insn_mem *mem;
+
+        if (ctx_insn->n_mems != 0 || ctx_insn->n_mems >= CTX_INSN_MEMS_MAX)
+                return FALSE;
+        if (!is_atomic_rmw_mnemonic(insn->mnemonic))
+                return FALSE;
+
+        open_bracket = strchr(insn->op_str, '[');
+        close_bracket = open_bracket ? strchr(open_bracket, ']') : NULL;
+        if (open_bracket == NULL || close_bracket == NULL)
+                return FALSE;
+
+        base_end = open_bracket + 1;
+        while (base_end < close_bracket && *base_end != ',' && *base_end != ']')
+                ++base_end;
+
+        base = parse_base_register(open_bracket + 1, base_end);
+        if (base == ARM64_REG_INVALID)
+                return FALSE;
+
+        mem = &ctx_insn->mems[ctx_insn->n_mems];
+        memset(mem, 0, sizeof(*mem));
+        mem->op.base = base;
+        mem->op.index = ARM64_REG_INVALID;
+        mem->op.disp = 0;
+        mem->ac = CS_AC_READ | CS_AC_WRITE;
+        mem->size = atomic_mem_size(insn);
+        ++ctx_insn->n_mems;
+        return TRUE;
+}
+
 static guint64
 ctx_reg_read(const GumCpuContext *ctx, arm64_reg reg)
 {
@@ -510,11 +638,15 @@ on_insn(GumCpuContext *cpu_ctx, gpointer user_data)
 
                 for (i = 0; i < last_ctx_insn->n_mems; ++i) {
                         const struct ctx_insn_mem *mem = &last_ctx_insn->mems[i];
+                        const gchar *access_type;
 
-                        /* capstone memory operand read access is wrong */
+                        if ((mem->ac & CS_AC_READ) && (mem->ac & CS_AC_WRITE))
+                                access_type = "rw";
+                        else
+                                access_type = (mem->ac & state->mflag) ? "w" : "r";
+
                         g_string_append_printf(state->trace, ",m%s=0x%zx:",
-                                               (mem->ac & state->mflag) ? "w" : "r",
-                                               (guint64)mem->ptr);
+                                               access_type, (guint64)mem->ptr);
 
                         for (j = 0; j < mem->size; ++j)
                                 g_string_append_printf(state->trace, "%02x",
@@ -685,6 +817,9 @@ transform(GumStalkerIterator *iterator, GumStalkerOutput *output,
                         case ARM64_OP_MEM:
                                 if(!enable_mem)break;
 
+                                if (ctx_insn->n_mems >= CTX_INSN_MEMS_MAX)
+                                        break;
+
                                 ctx_insn->mems[ctx_insn->n_mems].op = op->mem;
                                 ctx_insn->mems[ctx_insn->n_mems].ac = op->access;
                                 ctx_insn->mems[ctx_insn->n_mems].size = mem_size(insn, &(insn_arm64->operands[0]));
@@ -692,6 +827,17 @@ transform(GumStalkerIterator *iterator, GumStalkerOutput *output,
                                 break;
                         default:
                                 break;
+                        }
+                }
+                if (enable_mem && is_atomic_rmw_mnemonic(insn->mnemonic)) {
+                        if (ctx_insn->n_mems == 0) {
+                                add_atomic_mem_fallback(insn, ctx_insn);
+                        } else {
+                                for (i = 0; i < ctx_insn->n_mems; ++i) {
+                                        ctx_insn->mems[i].ac = CS_AC_READ | CS_AC_WRITE;
+                                        if (ctx_insn->mems[i].size == 0)
+                                                ctx_insn->mems[i].size = atomic_mem_size(insn);
+                                }
                         }
                 }
                 ctx_insn->call_instruction=0;
@@ -706,4 +852,3 @@ transform(GumStalkerIterator *iterator, GumStalkerOutput *output,
                 ++insn_cnt;
         }
 }
-
