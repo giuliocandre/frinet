@@ -296,6 +296,18 @@ mnemonic_has_prefix(const gchar *mnemonic, const gchar *prefix)
 }
 
 static gboolean
+is_ascii_space(gchar c)
+{
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+}
+
+static gboolean
+is_ascii_digit(gchar c)
+{
+        return c >= '0' && c <= '9';
+}
+
+static gboolean
 is_atomic_rmw_mnemonic(const gchar *mnemonic)
 {
         const gchar *prefixes[] = {
@@ -336,9 +348,9 @@ parse_base_register(const gchar *reg_start, const gchar *reg_end)
         guint reg_num = 0;
         const gchar *p;
 
-        while (reg_start < reg_end && g_ascii_isspace(*reg_start))
+        while (reg_start < reg_end && is_ascii_space(*reg_start))
                 ++reg_start;
-        while (reg_end > reg_start && g_ascii_isspace(*(reg_end - 1)))
+        while (reg_end > reg_start && is_ascii_space(*(reg_end - 1)))
                 --reg_end;
 
         if (reg_end - reg_start == 2 && strncmp(reg_start, "sp", 2) == 0)
@@ -352,7 +364,7 @@ parse_base_register(const gchar *reg_start, const gchar *reg_end)
                 return ARM64_REG_INVALID;
 
         for (p = reg_start + 1; p < reg_end; ++p) {
-                if (!g_ascii_isdigit(*p))
+                if (!is_ascii_digit(*p))
                         return ARM64_REG_INVALID;
                 reg_num = reg_num * 10 + (*p - '0');
         }
@@ -370,7 +382,7 @@ atomic_mem_size(const cs_insn *insn)
         if (strstr(insn->mnemonic, "h") != NULL)
                 return 2;
 
-        while (*p && g_ascii_isspace(*p))
+        while (*p && is_ascii_space(*p))
                 ++p;
 
         if (*p == 'w')
