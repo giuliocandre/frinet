@@ -105,6 +105,9 @@ function buildTracer(threadId, tracedRange, args) {
                                 data: cstr,
                         });
                 }, 'void', ['pointer']),
+                debug: new NativeCallback(ptrValue => {
+                        console.log(ptrValue.readCString());
+                }, 'void', ['pointer']),
                 send_end: new NativeCallback(() => {
                         stop();
                         Stalker.garbageCollect();
