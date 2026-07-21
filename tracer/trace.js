@@ -175,12 +175,21 @@ function startTrace(threadId, libraryName, memoryRanges) {
         return 0;
 }
 
-function start(tid, libraryName, memoryRanges) {
-        if (tid === undefined || tid === null) {
-                tid = Process.getCurrentThreadId();
-        }
-
-        return startTrace(tid, libraryName, memoryRanges || []);
+function start() {
+    Interceptor.attach(
+        Process.getModuleByName(traceConfig.module).findExportByName(traceConfig.entrypoint), {
+                onEnter() {
+                        console.log("Start tracing ", this.threadId);
+                        Interceptor.detachAll();
+                        try {
+                                startTrace(this.threadId, traceConfig.module, []);       
+                        } catch (e) {
+                                console.error("Failed to start tracing: " + e);
+                                throw e;
+                        }
+                }                
+        });
+        return 0;
 }
 
 function stop() {

@@ -133,15 +133,20 @@ def do_trace(args):
             logging.error(f'Process architecture {arch} is not supported.')
             return 1
 
+        script.exports_sync.configure({
+            'module': args.module,
+            'exclude': args.exclude,
+            'entrypoint': args.entrypoint,
+            'needmem': True,
+            'swap_rw': True,
+            'slow': False,
+        })
+
         logging.info('Press Enter to start tracing')
         sys.stdin.readline()
 
         logging.info('Tracing...')
-        errcode = script.exports_sync.start(
-            None,
-            None,
-            []
-        )
+        errcode = script.exports_sync.start()
         logging.debug(f'errcode: {errcode}')
 
         if errcode != 0:
@@ -193,6 +198,24 @@ def main():
         type=int,
         required=True,
         help='target process PID to attach to'
+    )
+
+    parser.add_argument(
+        '--module',
+        required=True,
+        help='library name to trace',
+    )
+
+    parser.add_argument(
+        '--entrypoint',
+        required=True,
+        help='function name used as the trace entrypoint',
+    )
+
+    parser.add_argument(
+        '--exclude',
+        action='store_true',
+        help='exclude modules other than the traced library',
     )
 
     args = parser.parse_args()
