@@ -1,7 +1,6 @@
 #include <capstone.h>
 #include <glib.h>
 #include <gum/gumstalker.h>
-#include <stdio.h>
 #include <string.h>
 
 
@@ -50,7 +49,6 @@ extern bool exclude();
 extern bool needmem();
 extern char swap_rw();
 extern void send(gchar *str);
-extern void debug(gchar *str);
 
 
 void init(void);
@@ -294,19 +292,7 @@ mem_size(const cs_insn *insn, cs_arm64_op *op)
 static gboolean
 mnemonic_has_prefix(const gchar *mnemonic, const gchar *prefix)
 {
-        while (*prefix) {
-                gchar c = *mnemonic;
-
-                if (c >= 'A' && c <= 'Z')
-                        c += 'a' - 'A';
-                if (c != *prefix)
-                        return FALSE;
-
-                ++mnemonic;
-                ++prefix;
-        }
-
-        return TRUE;
+        return strncmp(mnemonic, prefix, strlen(prefix)) == 0;
 }
 
 static gboolean
@@ -333,7 +319,7 @@ is_atomic_rmw_mnemonic(const gchar *mnemonic)
         };
         gsize i;
 
-        for (i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+        for (i = 0; i < G_N_ELEMENTS(prefixes); ++i) {
                 if (mnemonic_has_prefix(mnemonic, prefixes[i]))
                         return TRUE;
         }
@@ -441,21 +427,6 @@ add_atomic_mem_fallback(const cs_insn *insn, struct ctx_insn *ctx_insn)
         mem->size = atomic_mem_size(insn);
         ++ctx_insn->n_mems;
         return TRUE;
-}
-
-static void
-debug_atomic_insn(const cs_insn *insn, gsize n_mems_before, gsize n_mems_after)
-{
-        gchar buf[512];
-
-        snprintf(buf, sizeof(buf),
-                 "atomic pc=0x%zx mnemonic='%s' op_str='%s' mems_before=%zu mems_after=%zu",
-                 (guint64)insn->address,
-                 insn->mnemonic,
-                 insn->op_str,
-                 n_mems_before,
-                 n_mems_after);
-        debug(buf);
 }
 
 static guint64
@@ -871,8 +842,6 @@ transform(GumStalkerIterator *iterator, GumStalkerOutput *output,
                         }
                 }
                 if (enable_mem && is_atomic_rmw_mnemonic(insn->mnemonic)) {
-                        gsize n_mems_before = ctx_insn->n_mems;
-
                         if (ctx_insn->n_mems == 0) {
                                 add_atomic_mem_fallback(insn, ctx_insn);
                         } else {
@@ -882,8 +851,6 @@ transform(GumStalkerIterator *iterator, GumStalkerOutput *output,
                                                 ctx_insn->mems[i].size = atomic_mem_size(insn);
                                 }
                         }
-
-                        debug_atomic_insn(insn, n_mems_before, ctx_insn->n_mems);
                 }
                 ctx_insn->call_instruction=0;
                 ctx_insn->enable_regs = enable_regs;
