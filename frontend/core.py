@@ -140,6 +140,17 @@ class Ctx:
         except Exception as e:
             raise e
 
+    def get_current_trace_time(self) -> int:
+        return self.db.time
+
+    def get_current_registers(self) -> dict[str, Optional[int]]:
+        snapshot = self.db.registers_snapshot()
+        registers = {}
+        for name in self.db.register_names():
+            register = snapshot.reg(name)
+            registers[name] = register.value if register is not None else None
+        return registers
+
     def goto_first_exec(self, target_pc: int) -> None:
         self._goto_generic(target_pc, self.db.pc.first_time_with)
 
@@ -153,6 +164,85 @@ class Ctx:
     def goto_next_exec(self, target_pc: int) -> None:
         time = self.db.time
         self._goto_relative_generic(time, target_pc, self.db.pc.next_time_with)
+
+    def find_next_memory_access(
+        self, addr_range: tuple[int, int], access_type: str
+    ) -> None:
+        time = self.db.time
+        frinet_db = self.db.frinet_db
+
+        if access_type == "read":
+            new_time = frinet_db.next_mem_read(time, addr_range)
+        elif access_type == "write":
+            new_time = frinet_db.next_mem_write(time, addr_range)
+        elif access_type == "access":
+            times = [
+                candidate
+                for candidate in (
+                    frinet_db.next_mem_read(time, addr_range),
+                    frinet_db.next_mem_write(time, addr_range),
+                )
+                if candidate is not None
+            ]
+            new_time = min(times) if times else None
+        else:
+            raise ValueError(f"unsupported memory access type: {access_type}")
+
+        if new_time is not None:
+            self.set_time(new_time)
+
+    def find_prev_memory_access(
+        self, addr_range: tuple[int, int], access_type: str
+    ) -> None:
+        time = self.db.time
+        frinet_db = self.db.frinet_db
+
+        if access_type == "read":
+            new_time = frinet_db.prev_mem_read(time, addr_range)
+        elif access_type == "write":
+            new_time = frinet_db.prev_mem_write(time, addr_range)
+        elif access_type == "access":
+            times = [
+                candidate
+                for candidate in (
+                    frinet_db.prev_mem_read(time, addr_range),
+                    frinet_db.prev_mem_write(time, addr_range),
+                )
+                if candidate is not None
+            ]
+            new_time = max(times) if times else None
+        else:
+            raise ValueError(f"unsupported memory access type: {access_type}")
+
+        if new_time is not None:
+            self.set_time(new_time)
+
+    def find_all_memory_accesses(
+        self, addr_range: tuple[int, int], access_type: str
+    ) -> list[int]:
+        frinet_db = self.db.frinet_db
+        start_time, _ = self.db.time_bbox
+
+        if access_type == "read":
+            functions = (frinet_db.next_mem_read,)
+        elif access_type == "write":
+            functions = (frinet_db.next_mem_write,)
+        elif access_type == "access":
+            functions = (frinet_db.next_mem_read, frinet_db.next_mem_write)
+        else:
+            raise ValueError(f"unsupported memory access type: {access_type}")
+
+        times = set()
+        for function in functions:
+            time = start_time - 1
+            while True:
+                next_time = function(time, addr_range)
+                if next_time is None:
+                    break
+                times.add(next_time)
+                time = next_time
+
+        return sorted(times)
 
     def _goto_generic(self, target_pc: int, function: Callable[[int], Optional[int]]):
         new_time = function(target_pc)

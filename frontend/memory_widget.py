@@ -287,6 +287,12 @@ class MemoryWidget(QAbstractScrollArea):
     _action_break_read: QAction
     _action_break_write: QAction
     _action_remove_bp: QAction
+    _action_find_next_read: QAction
+    _action_find_next_write: QAction
+    _action_find_next_access: QAction
+    _action_find_prev_read: QAction
+    _action_find_prev_write: QAction
+    _action_find_prev_access: QAction
 
     _last_plan: Optional[PaintPlan]
     selection_model: SelectionModel
@@ -346,6 +352,12 @@ class MemoryWidget(QAbstractScrollArea):
         self._action_break_read = QAction("Break on reads", self)
         self._action_break_write = QAction("Break on writes", self)
         self._action_remove_bp = QAction("Remove breakpoint", self)
+        self._action_find_next_read = QAction("Read", self)
+        self._action_find_next_write = QAction("Write", self)
+        self._action_find_next_access = QAction("Read or write", self)
+        self._action_find_prev_read = QAction("Read", self)
+        self._action_find_prev_write = QAction("Write", self)
+        self._action_find_prev_access = QAction("Read or write", self)
 
     def get_first_breakpoint_at(self, address: int) -> Optional[Breakpoint]:
         """Returns the first breakpoint matching the given address."""
@@ -385,6 +397,7 @@ class MemoryWidget(QAbstractScrollArea):
 
         address = self._address_at_pos(position)
         sel_range = self.selection_model.get_range()
+        target_range = sel_range if sel_range is not None else None
         bp = self.get_first_breakpoint_at(address) if address is not None else None
 
         # Add selection-based breakpoint actions
@@ -398,6 +411,21 @@ class MemoryWidget(QAbstractScrollArea):
             bp_type = "read" if bp.read else "write"
             self._action_remove_bp.setText(f"Remove {bp_type} breakpoint")
             menu.addAction(self._action_remove_bp)
+            menu.addSeparator()
+
+        if address is not None:
+            if target_range is None:
+                target_range = (address, address)
+
+            next_menu = menu.addMenu("Find next memory access")
+            next_menu.addAction(self._action_find_next_read)
+            next_menu.addAction(self._action_find_next_write)
+            next_menu.addAction(self._action_find_next_access)
+
+            prev_menu = menu.addMenu("Find previous memory access")
+            prev_menu.addAction(self._action_find_prev_read)
+            prev_menu.addAction(self._action_find_prev_write)
+            prev_menu.addAction(self._action_find_prev_access)
             menu.addSeparator()
 
         # Standard context menu actions
@@ -435,6 +463,18 @@ class MemoryWidget(QAbstractScrollArea):
         elif action == self._action_remove_bp and bp is not None:
             self.breakpoints.remove(bp)
             self.viewport().update()
+        elif action == self._action_find_next_read and target_range is not None:
+            self.ctx.find_next_memory_access(target_range, "read")
+        elif action == self._action_find_next_write and target_range is not None:
+            self.ctx.find_next_memory_access(target_range, "write")
+        elif action == self._action_find_next_access and target_range is not None:
+            self.ctx.find_next_memory_access(target_range, "access")
+        elif action == self._action_find_prev_read and target_range is not None:
+            self.ctx.find_prev_memory_access(target_range, "read")
+        elif action == self._action_find_prev_write and target_range is not None:
+            self.ctx.find_prev_memory_access(target_range, "write")
+        elif action == self._action_find_prev_access and target_range is not None:
+            self.ctx.find_prev_memory_access(target_range, "access")
 
     def _prompt_goto_address(self) -> None:
         text, ok = QInputDialog.getText(

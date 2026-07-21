@@ -16,6 +16,46 @@ from memory_widget import MemoryWidget
 from search_results_widget import SearchResultsWidget
 
 
+frinet_ctx: Optional[Ctx] = None
+
+
+def get_current_trace_time() -> int:
+    """Return the trace time selected in the current Frinet view."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    return frinet_ctx.get_current_trace_time()
+
+
+def get_current_registers() -> dict[str, Optional[int]]:
+    """Return the register values at the trace time selected in the Frinet view."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    return frinet_ctx.get_current_registers()
+
+
+def find_next_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
+    """Move to the next read, write, or access touching a trace memory range."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    frinet_ctx.find_next_memory_access(addr_range, access_type)
+
+
+def find_prev_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
+    """Move to the previous read, write, or access touching a trace memory range."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    frinet_ctx.find_prev_memory_access(addr_range, access_type)
+
+
+def find_all_memory_accesses(
+    addr_range: tuple[int, int], access_type: str
+) -> list[int]:
+    """Return all read, write, or access trace times for a memory range."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    return frinet_ctx.find_all_memory_accesses(addr_range, access_type)
+
+
 class IdaDecompiler(IDecompiler):
     _ctx: Ctx
 
@@ -243,9 +283,12 @@ class FrinetIDAPlugin(ida_idaapi.plugin_t):
     all_actions: list[Action]
 
     def init(self) -> int:
+        global frinet_ctx
+
         self.file_picker = FilePicker()
         self.decompiler = IdaDecompiler()
         self.ctx = self.decompiler.ctx
+        frinet_ctx = self.ctx
 
         # Define all actions cleanly in one place
         self.open_db = Action(
@@ -335,6 +378,10 @@ class FrinetIDAPlugin(ida_idaapi.plugin_t):
         self.ctx.open_db(path)
 
     def term(self) -> None:
+        global frinet_ctx
+
+        if frinet_ctx is self.ctx:
+            frinet_ctx = None
         print("frinet::term()")
 
     def render_lines(self, lines_out, widget, lines_in):
