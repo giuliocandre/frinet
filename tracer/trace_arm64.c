@@ -652,6 +652,9 @@ on_insn(GumCpuContext *cpu_ctx, gpointer user_data)
                         const struct ctx_insn_mem *mem = &last_ctx_insn->mems[i];
                         const gchar *access_type;
 
+                        if (mem->size == 0)
+                                continue;
+
                         if ((mem->ac & CS_AC_READ) && (mem->ac & CS_AC_WRITE))
                                 access_type = "rw";
                         else
