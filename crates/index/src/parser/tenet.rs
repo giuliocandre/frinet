@@ -63,19 +63,20 @@ impl TraceParser for TenetParser {
                             let (addr, data) = value.split_once(":").unwrap();
 
                             let addr = u64::from_str_radix(addr, 16).unwrap();
+                            if !data.is_empty() {
+                                let required_len = data.len() / 2;
+                                hex_buffer.resize(required_len, 0);
+                                hex::decode_to_slice(data, &mut hex_buffer).unwrap();
 
-                            let required_len = data.len() / 2;
-                            hex_buffer.resize(required_len, 0);
-                            hex::decode_to_slice(data, &mut hex_buffer).unwrap();
-
-                            emit(RawEvent::TimedEvent {
-                                time,
-                                event: TimedRawEvent::Memory {
-                                    addr,
-                                    bytes: &hex_buffer,
-                                    mode,
-                                },
-                            })
+                                emit(RawEvent::TimedEvent {
+                                    time,
+                                    event: TimedRawEvent::Memory {
+                                        addr,
+                                        bytes: &hex_buffer,
+                                        mode,
+                                    },
+                                })
+                            }
                         }
                         _ => {
                             let name = str::from_utf8(key).unwrap();
@@ -100,5 +101,41 @@ impl TraceParser for TenetParser {
                 _ => unreachable!(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::PathBuf};
+
+    use super::*;
+
+    #[test]
+    fn skips_memory_events_without_data() {
+        let path = PathBuf::from(format!(
+            "{}/frinet-tenet-parser-{}-empty-memory.tenet",
+            std::env::temp_dir().display(),
+            std::process::id(),
+        ));
+        fs::write(&path, b"pc=0x1,mr=0x10:aa,mw=0x20:,mrw=0x30:bb\n").unwrap();
+
+        let mut parser = TenetParser::new(&path);
+        let mut memory_events = Vec::new();
+        parser.parse(&mut (), |event| {
+            if let RawEvent::TimedEvent {
+                event: TimedRawEvent::Memory { addr, bytes, mode },
+                ..
+            } = event
+            {
+                memory_events.push((addr, bytes.to_vec(), mode));
+            }
+        });
+
+        fs::remove_file(path).unwrap();
+        assert_eq!(memory_events.len(), 2);
+        assert_eq!(memory_events[0].0, 0x10);
+        assert_eq!(memory_events[0].1, [0xaa]);
+        assert_eq!(memory_events[1].0, 0x30);
+        assert_eq!(memory_events[1].1, [0xbb]);
     }
 }
