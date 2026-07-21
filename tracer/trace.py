@@ -7,6 +7,7 @@ import pathlib
 import re
 import sys
 import time
+from typing import Union
 import frida
 
 wd = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +21,17 @@ def file_read(path: str) -> str:
     root_dir = os.path.dirname(os.path.realpath(__file__))
     with open(os.path.join(root_dir, path), 'r') as fd:
         return fd.read()
+
+
+def parse_entrypoint(value: str) -> Union[str, int]:
+    if value.lower().startswith('0x'):
+        try:
+            return int(value, 16)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(
+                'entrypoint offsets must be hexadecimal values, such as 0x1234'
+            ) from exc
+    return value
 
 
 last_modules = None
@@ -135,6 +147,7 @@ def do_trace(args):
 
         script.exports_sync.configure({
             'module': args.module,
+            'traced_module': args.traced_module or args.module,
             'exclude': args.exclude,
             'entrypoint': args.entrypoint,
             'needmem': True,
@@ -207,9 +220,15 @@ def main():
     )
 
     parser.add_argument(
+        '--traced-module',
+        help='library name whose instructions are traced (defaults to --module)',
+    )
+
+    parser.add_argument(
         '--entrypoint',
+        type=parse_entrypoint,
         required=True,
-        help='function name used as the trace entrypoint',
+        help='function name or hexadecimal module-relative offset used as the trace entrypoint',
     )
 
     parser.add_argument(

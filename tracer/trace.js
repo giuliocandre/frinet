@@ -176,13 +176,22 @@ function startTrace(threadId, libraryName, memoryRanges) {
 }
 
 function start() {
-    Interceptor.attach(
-        Process.getModuleByName(traceConfig.module).findExportByName(traceConfig.entrypoint), {
+        if (traceConfig === null) {
+                console.error("Tracer configuration is missing.");
+                return 1;
+        }
+
+        var module = Process.getModuleByName(traceConfig.module);
+        var entrypoint = typeof traceConfig.entrypoint === "number"
+                ? module.base.add(traceConfig.entrypoint)
+                : module.getExportByName(traceConfig.entrypoint);
+
+        Interceptor.attach(entrypoint, {
                 onEnter() {
                         console.log("Start tracing ", this.threadId);
                         Interceptor.detachAll();
                         try {
-                                startTrace(this.threadId, traceConfig.module, []);       
+                                startTrace(this.threadId); // other arguments are figured out from traceConfig       
                         } catch (e) {
                                 console.error("Failed to start tracing: " + e);
                                 throw e;
