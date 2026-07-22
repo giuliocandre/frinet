@@ -168,6 +168,14 @@ class Ctx:
     def goto_last_exec(self, target_pc: int) -> None:
         self._goto_generic(target_pc, self.db.pc.last_time_with)
 
+    def find_all_executions(self, target_pc: int) -> list[int]:
+        times = []
+        time = self.db.pc.first_time_with(target_pc)
+        while time is not None:
+            times.append(time)
+            time = self.db.pc.next_time_with(time, target_pc)
+        return times
+
     def goto_prev_exec(self, target_pc: int) -> None:
         time = self.db.time
         self._goto_relative_generic(time, target_pc, self.db.pc.prev_time_with)

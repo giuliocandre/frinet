@@ -54,6 +54,13 @@ def goto_prev_execution(pc: int) -> None:
     frinet_ctx.goto_prev_exec(pc)
 
 
+def find_all_executions(pc: int) -> list[int]:
+    """Return every trace time whose runtime program counter equals `pc`."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    return frinet_ctx.find_all_executions(pc)
+
+
 def memory_read_bytes(addr: int, size: int) -> list[Optional[int]]:
     """Return reconstructed memory bytes at the selected trace time."""
     if frinet_ctx is None or not frinet_ctx.has_db():

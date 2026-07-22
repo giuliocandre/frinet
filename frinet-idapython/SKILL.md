@@ -29,10 +29,13 @@ the trace can be mapped back to an IDA address.
 ```python
 frinet.goto_next_execution(runtime_pc)
 frinet.goto_prev_execution(runtime_pc)
+times = frinet.find_all_executions(runtime_pc)
 ```
 
 These select the next or previous trace time with the requested runtime PC.
 They are no-ops when no matching execution exists in the requested direction.
+`find_all_executions()` returns every matching trace time in chronological
+order without changing the selected trace time.
 
 ## Memory reads
 
