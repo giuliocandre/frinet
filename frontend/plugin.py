@@ -33,18 +33,25 @@ def get_current_registers() -> dict[str, Optional[int]]:
     return frinet_ctx.get_current_registers()
 
 
-def find_next_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
+def set_current_trace_time(time: int) -> None:
+    """Set the selected trace time and synchronize the Frinet and IDA views."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    frinet_ctx.set_time(time)
+
+
+def goto_next_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
     """Move to the next read, write, or access touching a trace memory range."""
     if frinet_ctx is None or not frinet_ctx.has_db():
         raise RuntimeError("No Frinet trace database is currently loaded")
-    frinet_ctx.find_next_memory_access(addr_range, access_type)
+    frinet_ctx.goto_next_memory_access(addr_range, access_type)
 
 
-def find_prev_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
+def goto_prev_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
     """Move to the previous read, write, or access touching a trace memory range."""
     if frinet_ctx is None or not frinet_ctx.has_db():
         raise RuntimeError("No Frinet trace database is currently loaded")
-    frinet_ctx.find_prev_memory_access(addr_range, access_type)
+    frinet_ctx.goto_prev_memory_access(addr_range, access_type)
 
 
 def find_all_memory_accesses(

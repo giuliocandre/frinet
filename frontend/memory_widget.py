@@ -464,17 +464,17 @@ class MemoryWidget(QAbstractScrollArea):
             self.breakpoints.remove(bp)
             self.viewport().update()
         elif action == self._action_find_next_read and target_range is not None:
-            self.ctx.find_next_memory_access(target_range, "read")
+            self.ctx.goto_next_memory_access(target_range, "read")
         elif action == self._action_find_next_write and target_range is not None:
-            self.ctx.find_next_memory_access(target_range, "write")
+            self.ctx.goto_next_memory_access(target_range, "write")
         elif action == self._action_find_next_access and target_range is not None:
-            self.ctx.find_next_memory_access(target_range, "access")
+            self.ctx.goto_next_memory_access(target_range, "access")
         elif action == self._action_find_prev_read and target_range is not None:
-            self.ctx.find_prev_memory_access(target_range, "read")
+            self.ctx.goto_prev_memory_access(target_range, "read")
         elif action == self._action_find_prev_write and target_range is not None:
-            self.ctx.find_prev_memory_access(target_range, "write")
+            self.ctx.goto_prev_memory_access(target_range, "write")
         elif action == self._action_find_prev_access and target_range is not None:
-            self.ctx.find_prev_memory_access(target_range, "access")
+            self.ctx.goto_prev_memory_access(target_range, "access")
 
     def _prompt_goto_address(self) -> None:
         text, ok = QInputDialog.getText(

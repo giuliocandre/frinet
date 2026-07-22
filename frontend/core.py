@@ -165,7 +165,7 @@ class Ctx:
         time = self.db.time
         self._goto_relative_generic(time, target_pc, self.db.pc.next_time_with)
 
-    def find_next_memory_access(
+    def goto_next_memory_access(
         self, addr_range: tuple[int, int], access_type: str
     ) -> None:
         time = self.db.time
@@ -191,7 +191,7 @@ class Ctx:
         if new_time is not None:
             self.set_time(new_time)
 
-    def find_prev_memory_access(
+    def goto_prev_memory_access(
         self, addr_range: tuple[int, int], access_type: str
     ) -> None:
         time = self.db.time
