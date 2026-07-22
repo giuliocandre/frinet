@@ -151,6 +151,17 @@ class Ctx:
             registers[name] = register.value if register is not None else None
         return registers
 
+    def memory_read_bytes(self, addr: int, size: int) -> list[Optional[int]]:
+        if size < 0:
+            raise ValueError("memory read size must not be negative")
+        return self.db.memory_bytes(addr, size)
+
+    def memory_read_qword(self, addr: int) -> Optional[int]:
+        values = self.memory_read_bytes(addr, 8)
+        if any(value is None for value in values):
+            return None
+        return int.from_bytes(bytes(values), byteorder="little")
+
     def goto_first_exec(self, target_pc: int) -> None:
         self._goto_generic(target_pc, self.db.pc.first_time_with)
 

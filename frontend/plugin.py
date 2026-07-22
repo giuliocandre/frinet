@@ -40,6 +40,34 @@ def set_current_trace_time(time: int) -> None:
     frinet_ctx.set_time(time)
 
 
+def goto_next_execution(pc: int) -> None:
+    """Move to the next trace time whose runtime program counter equals `pc`."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    frinet_ctx.goto_next_exec(pc)
+
+
+def goto_prev_execution(pc: int) -> None:
+    """Move to the previous trace time whose runtime program counter equals `pc`."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    frinet_ctx.goto_prev_exec(pc)
+
+
+def memory_read_bytes(addr: int, size: int) -> list[Optional[int]]:
+    """Return reconstructed memory bytes at the selected trace time."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    return frinet_ctx.memory_read_bytes(addr, size)
+
+
+def memory_read_qword(addr: int) -> Optional[int]:
+    """Return a little-endian qword at the selected trace time, if fully known."""
+    if frinet_ctx is None or not frinet_ctx.has_db():
+        raise RuntimeError("No Frinet trace database is currently loaded")
+    return frinet_ctx.memory_read_qword(addr)
+
+
 def goto_next_memory_access(addr_range: tuple[int, int], access_type: str) -> None:
     """Move to the next read, write, or access touching a trace memory range."""
     if frinet_ctx is None or not frinet_ctx.has_db():
